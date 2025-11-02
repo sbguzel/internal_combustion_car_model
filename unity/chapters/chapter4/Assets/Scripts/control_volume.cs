@@ -104,10 +104,10 @@ public class ControlVolume {
     public void IgniteFuelAirMixture()
     {
         // Simplified combustion model: instant temperature rise
-        double afr = 14.5;
+        double afr = 12.5;
         double injectedFuelMass = mass / afr;
-        double gasolineEnergyDensity = 46400;
-        double combustionEfficiency = 0.25;
+        double gasolineEnergyDensity = 46400; //kJ
+        double combustionEfficiency = 0.3;
 
         double heatRelease = gasolineEnergyDensity * injectedFuelMass * combustionEfficiency;
 

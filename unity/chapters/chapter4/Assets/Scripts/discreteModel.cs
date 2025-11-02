@@ -1,7 +1,3 @@
-using System;
-using System.Collections;
-using System.Collections.Generic;
-using System.Globalization;
 using System.Threading.Tasks;
 using System.Timers;
 using UnityEngine;
@@ -23,6 +19,8 @@ public class discreteModel : MonoBehaviour
     public Material controlVolumeMaterial;
     public TMP_Text rpmText;
     public Button slowMotionButton;
+    public linechart graphTool_1;
+    public linechart graphTool_2;
 
     // Timer related
     private static Timer aTimer;
@@ -110,6 +108,9 @@ public class discreteModel : MonoBehaviour
             engine.UpdatePhysics(additionalTorque);
             elapsedTime += dt;
         }
+
+        if (graphTool_1 != null && slowMotionValue == 1) graphTool_1.SendValue((float)engine.pistonAssemblies[0].controlVolume.temperature);
+        if (graphTool_2 != null && slowMotionValue == 1) graphTool_2.SendValue((float)engine.pistonAssemblies[0].torque);
 
         throw new System.NotImplementedException();
     }
