@@ -9,9 +9,13 @@ public class Engine
     public CylinderHead cylinderHead;
     public Flywheel flywheel;
     double compressionRatio;
+    double internalComponentsInertia;
     public PistonAssembly[] pistonAssemblies;
+    //Dyno
+    public InertialDyno myDyno;
+    bool recordDyno = false;
 
-    public Engine(Block block, Crankshaft crankShaft, Piston piston, ConnectingRod connectingRod, CylinderHead cylinderHead, Flywheel flywheel, double compressionRatio, double dt)
+    public Engine(Block block, Crankshaft crankShaft, Piston piston, ConnectingRod connectingRod, CylinderHead cylinderHead, Flywheel flywheel, double compressionRatio, double internalComponentsInertia)
     {
         this.block = block;
         this.crankShaft = crankShaft;
@@ -20,13 +24,11 @@ public class Engine
         this.cylinderHead = cylinderHead;
         this.flywheel = flywheel;
         this.compressionRatio = compressionRatio;
-
-        InitializeParameters(dt);
+        this.internalComponentsInertia = internalComponentsInertia;
     }
 
-    void InitializeParameters(double dt)
+    public void InitializeParameters(double dt)
     {
-        double internalComponentsInertia = 0.25;
         crankShaft.AddInertia(flywheel.inertia + internalComponentsInertia);
         // Set up crankshaft solver
         crankShaft.SetSolver(dt);
@@ -40,14 +42,28 @@ public class Engine
         }
         // Set up cylinder head parameters
         cylinderHead.SetCombustionChamberVolume(block.pistonVolume, compressionRatio);
-        cylinderHead.InitializeValves(block.numberOfCylinders, 0.04, 0.15, 100, 70000, dt);
+
+        for (int i = 0; i < cylinderHead.intakeValves.Length; i++)
+        {
+            cylinderHead.intakeValves[i].SetSolver(dt);
+        }
+        for (int i = 0; i < cylinderHead.exhaustValves.Length; i++)
+        {
+            cylinderHead.exhaustValves[i].SetSolver(dt);
+        }
+
+        for (int i = 0; i < block.numberOfCylinders; i++)
+        {
+            pistonAssemblies[i].UpdateKinematics(crankShaft.theta, crankShaft.throwLength, block.offset);
+        }
         for (int i = 0; i < block.numberOfCylinders; i++)
         {
             pistonAssemblies[i].InitializeStates(cylinderHead.combustionChamberVolume);
         }
+        myDyno = new InertialDyno(crankShaft.I + crankShaft.extraI, crankShaft.c, 1.0/dt);
     }
 
-    public void UpdatePhysics(double torque)
+    public void UpdatePhysics(double torque, bool fuel)
     {
         // Sum the torques from all piston assemblies to get total torque on crankshaft
         for (int i = 0; i < block.numberOfCylinders; i++)
@@ -64,16 +80,29 @@ public class Engine
         {
             // Update piston assembly states
             pistonAssemblies[i].UpdateKinematics(crankShaft.theta, crankShaft.throwLength, block.offset);
-            if(crankShaft.moddedAngle > pistonAssemblies[i].timingOfIgnition)
+            if(crankShaft.moddedAngle > pistonAssemblies[i].timingOfIgnition && crankShaft.theta_dot > 0)
             {
-                pistonAssemblies[i].UpdateThermodynamics(cylinderHead, i, true);
+                pistonAssemblies[i].UpdateThermodynamics(cylinderHead, i, true, fuel);
+                recordDyno = true;
             }
             else
             {
                 pistonAssemblies[i].sparkOccurred = false;
-                pistonAssemblies[i].UpdateThermodynamics(cylinderHead, i, false);
+                pistonAssemblies[i].UpdateThermodynamics(cylinderHead, i, false, fuel);
             }
             pistonAssemblies[i].UpdateDynamics(crankShaft.throwLength);
+        }
+
+        if(recordDyno)
+        {
+            if(crankShaft.theta_dot * 60.0 / (2 * Math.PI) > 8200)
+            {
+                myDyno.CalculateDynoCurve();
+            }
+            else
+            {
+                myDyno.RecordStep(crankShaft.theta, crankShaft.theta_dot, crankShaft.theta_ddot);
+            }
         }
     }
 }

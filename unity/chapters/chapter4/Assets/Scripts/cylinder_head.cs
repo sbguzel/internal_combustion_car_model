@@ -7,26 +7,23 @@ public class CylinderHead{
     public Valve[] intakeValves;
     public Valve[] exhaustValves;
 
-    public CylinderHead()
+    public CylinderHead(Camshaft camshaft_properties, int numberOfValves, Valve valve_properties)
     {
-        camshaft = new Camshaft(0.25);
+        camshaft = new Camshaft(camshaft_properties);
+
+        intakeValves = new Valve[numberOfValves];
+        exhaustValves = new Valve[numberOfValves];
+        
+        for (int i = 0; i < numberOfValves; i++)
+        {
+            intakeValves[i] = new Valve(valve_properties);
+            exhaustValves[i] = new Valve(valve_properties);
+        }
     }
 
     public void SetCombustionChamberVolume(double pistonVolume, double compressionRatio)
     {
         combustionChamberVolume = pistonVolume / (compressionRatio - 1);
-    }
-
-    public void InitializeValves(int numberOfValves, double valveDiameter, double valveInertia, double valveDamping, double valveSpringCoefficient, double dt)
-    {
-        intakeValves = new Valve[numberOfValves];
-        exhaustValves = new Valve[numberOfValves];
-
-        for (int i = 0; i < numberOfValves; i++)
-        {
-            intakeValves[i] = new Valve(valveDiameter, valveInertia, valveDamping, valveSpringCoefficient, dt);
-            exhaustValves[i] = new Valve(valveDiameter, valveInertia, valveDamping, valveSpringCoefficient, dt);
-        }
     }
     
     public void UpdateValveDynamics()

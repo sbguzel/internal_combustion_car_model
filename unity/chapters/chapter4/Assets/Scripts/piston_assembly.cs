@@ -33,14 +33,14 @@ public class PistonAssembly
         
     }
 
-    public void UpdateThermodynamics(CylinderHead cylinderHead, int index, bool spark)
+    public void UpdateThermodynamics(CylinderHead cylinderHead, int index, bool spark, bool fuel)
     {
         // Update control volume state based on piston position
         double newVolume = piston.area * (piston.TDC - piston.topPosition) + cylinderHead.combustionChamberVolume;
 
         if (spark && !sparkOccurred)
         {
-            controlVolume.IgniteFuelAirMixture();
+            controlVolume.IgniteFuelAirMixture(fuel);
             sparkOccurred = true;
         }
 
@@ -67,7 +67,6 @@ public class PistonAssembly
         {
             controlVolume.ChangeVolumeIsobaric(newVolume);
         }
-        
         
     }
     

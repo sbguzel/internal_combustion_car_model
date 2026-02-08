@@ -4,9 +4,9 @@ public class Valve
 {
     // System Parameters
     public double diameter;
-    public double m;
-    public double c;
-    public double k;
+    public double mass;
+    public double damping;
+    public double springCoefficient;
     const double preload = 0.01;
     const double collisionEnergyLoss = 0.5;
     // States
@@ -21,25 +21,32 @@ public class Valve
     StateSpaceSolver stateSpaceSolver;
     double dt;
 
-    public Valve(double diameter, double inertia, double damping, double springCoefficient, double dt)
+    public Valve(double diameter, double mass, double damping, double springCoefficient)
     {
         this.diameter = diameter;
-        m = inertia;
-        c = damping;
-        k = springCoefficient;
-        this.dt = dt;
-        SetSolver(dt);
+        this.mass = mass;
+        this.damping = damping;
+        this.springCoefficient = springCoefficient;
     }
 
-    void SetSolver(double dt)
+    public Valve(Valve other)
     {
-        double[,] A = new double[,] { { 0, 1 }, { (-k / m), (-c / m) } };
-        double[,] B = new double[,] { { 0 }, { (1 / m) } };
+        this.diameter = other.diameter;
+        this.mass = other.mass;
+        this.damping = other.damping;
+        this.springCoefficient = other.springCoefficient;
+    }
+
+    public void SetSolver(double dt)
+    {
+        this.dt = dt;
+        double[,] A = new double[,] { { 0, 1 }, { (-springCoefficient / mass), (-damping / mass) } };
+        double[,] B = new double[,] { { 0 }, { (1 / mass) } };
         double[,] C = new double[,] { { 1, 0 } };
         double[,] D = new double[,] { { 0 } };
         stateSpaceSolver = new StateSpaceSolver(A, B, C, D, dt);
         stateSpaceSolver.SetState(preload, 0);
-    }    
+    }
 
     public void Dynamics(double input)
     {

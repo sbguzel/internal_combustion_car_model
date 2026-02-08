@@ -13,7 +13,7 @@ public static class ColorTemperature
     {
         const float T_WHITE = 300.0f;
         const float T_START_BLUE = 200.0f; 
-        const float T_END_RED = 1000.0f;
+        const float T_END_RED = 2000.0f;
 
         float R = 0.0f;
         float G = 0.0f;

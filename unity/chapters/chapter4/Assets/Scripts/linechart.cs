@@ -8,8 +8,6 @@ using UnityEngine.UI;
 public class linechart : MonoBehaviour
 {
     public Transform canvasParent;
-    public float ui_witdh;
-    public float ui_length;
     // Graph overall size
     public float borderWidth;
     public float borderLength;
@@ -17,7 +15,7 @@ public class linechart : MonoBehaviour
     public float posX;
     public float posY;
     public float posZ;
-    // Costumization
+    // Customization
     public float x_min;
     public float x_max;
     public float x_interval;
@@ -42,6 +40,7 @@ public class linechart : MonoBehaviour
     private float elapsedTime = 0;
     static readonly double physicsFrequency = 50.0f; // Hz
     private float newValue = 0;
+    public bool startMotion = false;
 
     private LineRenderer SetupOneLine(string name, Transform parent, Vector3 startPosition, float length, bool vertical, Color color, float width)
     {
@@ -204,11 +203,14 @@ public class linechart : MonoBehaviour
     
     void FixedUpdate()
     {
-        // Use Time.fixedDeltaTime, which is Unity's built-in value for the fixed step
-        elapsedTime += Time.fixedDeltaTime; 
-        
-        // Now this function is called on the main thread and will work
-        UpdateGraph();
+        if(startMotion)
+        {
+            // Use Time.fixedDeltaTime, which is Unity's built-in value for the fixed step
+            elapsedTime += Time.fixedDeltaTime; 
+            
+            // Now this function is called on the main thread and will work
+            UpdateGraph();
+        }
     }
 
     // Update is called once per frame

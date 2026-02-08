@@ -12,6 +12,11 @@ public class Camshaft
         this.gearRatio = gearRatio;
     }
 
+    public Camshaft(Camshaft other)
+    {
+        this.gearRatio = other.gearRatio;
+    }
+
     public void SetAngle(double crankshaftAngle)
     {
         angle = crankshaftAngle * gearRatio;
