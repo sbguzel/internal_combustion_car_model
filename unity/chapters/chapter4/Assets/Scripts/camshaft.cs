@@ -3,7 +3,7 @@ using System;
 public class Camshaft
 {
     // Constant Parameter
-    public double gearRatio; // Camshaft to crankshaft gear ratio
+    public double gearRatio; // Camshaft to crankshaft gear ratio (0.5 for 4-stroke)
     // State variable
     public double angle;
 
@@ -21,9 +21,11 @@ public class Camshaft
     {
         angle = crankshaftAngle * gearRatio;
     }
-    
+
     public double GetLobePosition(double phaseAngle)
     {
-        return Math.Pow(Math.E, -Math.Pow(2 * ((angle + phaseAngle) % (2 * Math.PI)) - Math.PI / 2, 4));
+        double camPhase = (angle + phaseAngle) % (2.0 * Math.PI);
+        if (camPhase < 0) camPhase += 2.0 * Math.PI;
+        return Math.Pow(Math.E, -Math.Pow(2.0 * camPhase - Math.PI / 2.0, 4));
     }
 }

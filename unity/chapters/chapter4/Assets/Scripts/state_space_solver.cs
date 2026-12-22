@@ -1,16 +1,19 @@
-using UnityEngine;
+using System;
 
-class StateSpaceSolver
+public class StateSpaceSolver
 {
     public double[,] A { get; set; }
     public double[,] B { get; set; }
     public double[,] C { get; set; }
     public double[,] D { get; set; }
-    // State Matrices
-    double[,] x_dot = new double[2, 1] { { 0 }, { 0 } };
-    double[,] x = new double[2, 1] { { 0 }, { 0 } };
-    // Solver Parameters
-    double dt;
+
+    // State scalars: x = [position, velocity]^T
+    private double x0;
+    private double x1;
+
+    // Solver parameters
+    private readonly double dt;
+
     // Outputs
     public double position;
     public double velocity;
@@ -27,69 +30,31 @@ class StateSpaceSolver
 
     public void UpdateStates(double input)
     {
-        x_dot = Sum(Multiply(A, x), Multiply(B, new double[,] { { input } }));
-        x = Sum(x, Multiply(x_dot, new double[,] { { dt } }));
+        // x_dot = A * x + B * u (scalar evaluation avoids per-step heap allocations at 10 kHz)
+        double a00 = A[0, 0], a01 = A[0, 1];
+        double a10 = A[1, 0], a11 = A[1, 1];
+        double b0 = B[0, 0], b1 = B[1, 0];
+        double d0 = D[0, 0];
 
-        C = new double[,] { { 1, 0 } };
-        position = Sum(Multiply(C, x), Multiply(D, new double[,] { { input } }))[0, 0];
-        acceleration = Sum(Multiply(C, x_dot), Multiply(D, new double[,] { { input } }))[0, 0];
-        C = new double[,] { { 0, 1 } };
-        velocity = Sum(Multiply(C, x), Multiply(D, new double[,] { { input } }))[0, 0];
+        double x1Dot = a10 * x0 + a11 * x1 + b1 * input;
+
+        // Semi-implicit (symplectic) Euler: update velocity first, then position
+        x1 += x1Dot * dt;
+        double x0Dot = a00 * x0 + a01 * x1 + b0 * input;
+        x0 += x0Dot * dt;
+
+        position = x0 + d0 * input;
+        velocity = x1 + d0 * input;
+        acceleration = x1Dot + d0 * input;
     }
 
     public void SetState(double position, double velocity)
     {
-        x = new double[2, 1] { { position }, { velocity } };
-        x_dot = new double[2, 1] { { velocity }, { 0 } };
-        
+        x0 = position;
+        x1 = velocity;
+
         this.position = position;
         this.velocity = velocity;
         this.acceleration = 0;
     }
-
-    // Matrix Operations
-    public double[,] Multiply(double[,] A, double[,] B)
-    {
-        int rA = A.GetLength(0);
-        int cA = A.GetLength(1);
-        int rB = B.GetLength(0);
-        int cB = B.GetLength(1);
-
-        double temp = 0;
-        double[,] result = new double[rA, cB];
-
-        for (int i = 0; i < rA; i++)
-        {
-            for (int j = 0; j < cB; j++)
-            {
-                temp = 0;
-                for (int k = 0; k < cA; k++)
-                {
-                    temp += A[i, k] * B[k, j];
-                }
-                result[i, j] = temp;
-            }
-        }
-
-        return result;
-    }
-
-    double[,] Sum(double[,] A, double[,] B)
-    {
-        int rA = A.GetLength(0);
-        int cA = A.GetLength(1);
-
-        double[,] result = new double[rA, cA];
-
-        for (int i = 0; i < rA; i++)
-        {
-            for (int j = 0; j < cA; j++)
-            {
-                result[i, j] = A[i, j] + B[i, j];
-            }
-        }
-
-        return result;
-    }
-
 }

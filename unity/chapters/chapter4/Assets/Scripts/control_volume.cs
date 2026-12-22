@@ -1,7 +1,8 @@
-using System.Xml;
+using System;
 using ThermodynamicModel;
 
-public class ControlVolume {
+public class ControlVolume
+{
     public double temperature;
     public double pressure;
     public double volume;
@@ -11,13 +12,15 @@ public class ControlVolume {
     public double internalEnergy;
     public double massOfSuckedAir;
     public double massFlowRate;
-    
+
+    private const double AtmosphericPressure = 101325.0; // Pa
+    private const double AmbientTemperature = 300.0;     // K
 
     public ControlVolume()
     {
         // Initialize state variables
-        temperature = 300; // K
-        pressure = 101325; // Pa
+        temperature = AmbientTemperature;
+        pressure = AtmosphericPressure;
         density = pressure / (IdealGasProperties.R_air * temperature);
     }
 
@@ -28,94 +31,70 @@ public class ControlVolume {
         mass = volume * density;
     }
 
-    /*
-    public void ChangeVolumeIsentropic(double newVolume)
-    {
-        // Update volume
-        lastVolume = volume;
-        volume = newVolume;
-
-        // Update temperature and pressure using isentropic relations
-        double specificVolume1 = A17.T_Vr(temperature);
-        double relativePressure1 = A17.T_Pr(temperature);
-        double specificVolume2 = specificVolume1 * (volume / lastVolume);
-        temperature = A17.Vr_T(specificVolume2);
-        double relativePressure2 = A17.T_Pr(temperature);
-        pressure = pressure * (relativePressure2 / relativePressure1);
-
-        // Update density using ideal gas law
-        density = pressure / (IdealGasProperties.R_air * temperature);
-    }
-    */
-    
     public void ChangeVolumeIsentropic(double newVolume)
     {
         // 1. Update volume
         lastVolume = volume;
         volume = newVolume;
 
-        // 2. Find v_r at current temperature
+        // 2. Find relative specific volume v_r at current temperature
         double specificVolume1 = A17.T_Vr(temperature);
-        
-        // 3. Calculate new v_r based on volume ratio
-        double specificVolume2 = specificVolume1 * (volume / lastVolume);
-        
-        // 4. Update temperature using the inverse look-up (Vr_T)
-        temperature = A17.Vr_T(specificVolume2);
-        
-        // 5. Update density (Mass remains constant in isentropic expansion/compression)
-        // mass = density * volume -> mass is constant, so:
+
+        // 3. Scale v_r by volume ratio (isentropic process: v_r2 / v_r1 = V2 / V1)
+        double specificVolume2 = Math.Max(0.1, specificVolume1 * (volume / lastVolume));
+
+        // 4. Reverse-calculate new temperature from v_r2
+        temperature = Math.Max(200.0, A17.Vr_T(specificVolume2));
+
+        // 5. Update density (closed system: mass stays constant)
         density = mass / volume;
 
-        // 6. Update pressure using Ideal Gas Law (More robust than relative pressure ratio)
+        // 6. Update pressure via Ideal Gas Law
         pressure = density * IdealGasProperties.R_air * temperature;
     }
-    
+
     public void AddVolumeIsobaric(double newVolume)
     {
-        // Calculate current density
+        // Current cylinder gas state
         density = pressure / (IdealGasProperties.R_air * temperature);
-        // Calculate current mass
         mass = density * volume;
-        // Calculate current internal energy
-        internalEnergy = mass * (A2.AirCp(temperature)) * temperature;
+        internalEnergy = mass * A2.AirCp(temperature) * temperature;
 
         // Update volume
         lastVolume = volume;
         volume = newVolume;
 
         // Intake air properties
-        double intakeAirTemperature = 300; // K
-        double intakeAirPressure = 101325; // Pa
+        double intakeAirTemperature = AmbientTemperature;
+        double intakeAirPressure = AtmosphericPressure;
         double intakeAirDensity = intakeAirPressure / (IdealGasProperties.R_air * intakeAirTemperature);
 
-        if(volume - lastVolume > 0)
+        if (volume - lastVolume > 0)
         {
-            // Calculate mass of sucked air
+            // Fresh charge drawn into cylinder
             massOfSuckedAir = intakeAirDensity * (volume - lastVolume);
 
-            // Calculate intake air internal energy
+            // Mix enthalpy of incoming charge with residual cylinder gas
             double intakeAirInternalEnergy = massOfSuckedAir * A2.AirCp(intakeAirTemperature) * intakeAirTemperature;
-
-            // Sum internal energies
             internalEnergy += intakeAirInternalEnergy;
 
-            // Average Specific heat
-            double weighedAverageSpecificHeat = (massOfSuckedAir * A2.AirCp(intakeAirTemperature) + mass * A2.AirCp(temperature)) / (massOfSuckedAir + mass);
+            double weightedAverageSpecificHeat =
+                (massOfSuckedAir * A2.AirCp(intakeAirTemperature) + mass * A2.AirCp(temperature))
+                / (massOfSuckedAir + mass);
 
-            // Update mass
             mass += massOfSuckedAir;
+            temperature = internalEnergy / (mass * weightedAverageSpecificHeat);
 
-            // Update temperature
-            temperature = internalEnergy / (mass * weighedAverageSpecificHeat);
-
-            // Update pressure using ideal gas law
-            pressure = mass * IdealGasProperties.R_air * temperature / volume;
+            density = mass / volume;
+            pressure = density * IdealGasProperties.R_air * temperature;
         }
         else
         {
-            double massOfOutAir = density * (lastVolume-volume);
-            mass -= massOfOutAir;
+            // Slight backflow if intake valve remains open past BDC
+            double massOfOutAir = density * (lastVolume - volume);
+            mass = Math.Max(1e-9, mass - massOfOutAir);
+            density = mass / volume;
+            pressure = density * IdealGasProperties.R_air * temperature;
         }
     }
 
@@ -125,27 +104,26 @@ public class ControlVolume {
         lastVolume = volume;
         volume = newVolume;
 
-        // Calculate current density
+        // Exhaust port opens to atmospheric pressure; recompute density & remaining mass immediately
+        pressure = AtmosphericPressure;
         density = pressure / (IdealGasProperties.R_air * temperature);
-        // Calculate current mass
         mass = density * volume;
-
-        // Temperature remain constant and pressure drops
-        pressure = 101325;
     }
 
     public void IgniteFuelAirMixture(bool fuel)
     {
-        // Simplified combustion model: instant temperature rise
+        if (!fuel) return;
+
+        // Constant-volume combustion model: instantaneous heat release at TDC
         double afr = 14.3;
-        double injectedFuelMass = fuel ? mass / afr : 0;
-        double gasolineEnergyDensity = 46400; //kJ
+        double injectedFuelMass = mass / afr;
+        double gasolineEnergyDensity = 46400.0; // kJ/kg
         double combustionEfficiency = 0.3;
 
         double heatRelease = gasolineEnergyDensity * injectedFuelMass * combustionEfficiency;
 
         double lastTemperature = temperature;
         temperature = A17.u_T(((A17.T_u(temperature) * mass) + heatRelease) / mass);
-        pressure = pressure * (temperature / lastTemperature) * 1;
+        pressure = pressure * (temperature / lastTemperature);
     }
 }

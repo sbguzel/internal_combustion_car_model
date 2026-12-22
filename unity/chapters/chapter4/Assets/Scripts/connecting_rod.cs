@@ -13,9 +13,16 @@ public class ConnectingRod
         this.length = length;
     }
 
+    public ConnectingRod(ConnectingRod other)
+    {
+        this.length = other.length;
+    }
+
     public void UpdateKinematics(double crankshaftThrow, double crankshaftAngle, double blockOffset, double pistonJointPosition)
     {
-        gamma = Math.Asin((crankshaftThrow * Math.Sin(crankshaftAngle) + blockOffset) / length);
+        double sinGamma = (crankshaftThrow * Math.Sin(crankshaftAngle) + blockOffset) / length;
+        sinGamma = Math.Max(-1.0, Math.Min(1.0, sinGamma));
+        gamma = Math.Asin(sinGamma);
         beta = Math.PI - crankshaftAngle - gamma;
     }
 }

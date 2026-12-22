@@ -103,7 +103,7 @@ public class UnityDynoPlotter : MonoBehaviour
     /// </summary>
     public void PlotResults(List<InertialDyno.DynoPoint> results)
     {
-        if (results == null || results.Count == 0 || plotReady) return;
+        if (results == null || results.Count < 2 || plotReady) return;
 
         InitializeLine(torqueLine, results.Count, torqueColor);
         InitializeLine(hpLine, results.Count, hpColor);

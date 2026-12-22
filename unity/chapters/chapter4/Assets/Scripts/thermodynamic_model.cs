@@ -9,9 +9,13 @@ namespace ThermodynamicModel
 
     public static class A2
     {
+        public const double MolarMassAir = 28.97; // kg/kmol
+
+        // Mass-specific Cp of air in kJ/(kg*K) (converted from Table A-2c molar Cp [kJ/(kmol*K)])
         public static double AirCp(double temperature)
         {
-            return 28.11 - (0.1967e-2) * temperature + (0.4802e-5) * Math.Pow(temperature, 2) - (1.966e-9) * Math.Pow(temperature, 3);
+            double molarCp = 28.11 - (0.1967e-2) * temperature + (0.4802e-5) * Math.Pow(temperature, 2) - (1.966e-9) * Math.Pow(temperature, 3);
+            return molarCp / MolarMassAir;
         }
     }
     public static class A17

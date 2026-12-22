@@ -5,18 +5,28 @@ public class PistonAssembly
     public Piston piston;
     public ControlVolume controlVolume = new();
     public ConnectingRod connectingRod;
-    // State variables
-    public double torque;
+    // Cylinder phase & ignition state
+    public double phaseOffset;
     public double timingOfIgnition;
     public bool sparkOccurred;
+    // Output state
+    public double torque;
 
-    public PistonAssembly(Piston piston, ConnectingRod connectingRod, double crankShaftThrow, double blockOffset, double timingOfIgnition)
+    public PistonAssembly(
+        Piston pistonTemplate,
+        ConnectingRod connectingRodTemplate,
+        double crankShaftThrow,
+        double blockOffset,
+        double phaseOffset,
+        double timingOfIgnition = 2.0 * Math.PI)
     {
-        this.piston = piston;
-        this.connectingRod = connectingRod;
-        sparkOccurred = false;
+        // Clone per-cylinder mechanical instances so multi-cylinder engines never share mutable state
+        this.piston = new Piston(pistonTemplate);
+        this.connectingRod = new ConnectingRod(connectingRodTemplate);
+        this.phaseOffset = phaseOffset;
         this.timingOfIgnition = timingOfIgnition;
-        piston.CalculateDeadCenterPositions(crankShaftThrow, connectingRod.length, blockOffset);
+        this.sparkOccurred = false;
+        this.piston.CalculateDeadCenterPositions(crankShaftThrow, this.connectingRod.length, blockOffset);
     }
 
     public void InitializeStates(double combustionChamberVolume)
@@ -24,13 +34,20 @@ public class PistonAssembly
         controlVolume.InitializeVolume(piston.area * (piston.TDC - piston.topPosition) + combustionChamberVolume);
     }
 
+    public double GetLocalCycleAngle(double crankshaftAngle)
+    {
+        double localAngle = (crankshaftAngle + phaseOffset) % (4.0 * Math.PI);
+        if (localAngle < 0) localAngle += 4.0 * Math.PI;
+        return localAngle;
+    }
+
     public void UpdateKinematics(double crankshaftAngle, double crankShaftThrow, double blockOffset)
     {
-        // Update piston position based on crankshaft angle
-        piston.UpdatePosition(crankshaftAngle, crankShaftThrow, connectingRod.length, blockOffset);
+        double localAngle = crankshaftAngle + phaseOffset;
+        // Update piston position based on this cylinder's crank angle
+        piston.UpdatePosition(localAngle, crankShaftThrow, connectingRod.length, blockOffset);
         // Update connecting rod kinematics based on piston position
-        connectingRod.UpdateKinematics(crankShaftThrow, crankshaftAngle, blockOffset, piston.jointPosition);
-        
+        connectingRod.UpdateKinematics(crankShaftThrow, localAngle, blockOffset, piston.jointPosition);
     }
 
     public void UpdateThermodynamics(CylinderHead cylinderHead, int index, bool spark, bool fuel)
@@ -44,36 +61,36 @@ public class PistonAssembly
             sparkOccurred = true;
         }
 
-        // Intake
-        if (cylinderHead.intakeValves[index].isOpen && !cylinderHead.exhaustValves[index].isOpen)
+        bool intakeOpen = cylinderHead.intakeValves[index].isOpen;
+        bool exhaustOpen = cylinderHead.exhaustValves[index].isOpen;
+
+        if (intakeOpen && !exhaustOpen)
         {
+            // Intake stroke (open isobaric mixing)
             controlVolume.AddVolumeIsobaric(newVolume);
         }
-
-        // Compression or Expansion
-        if (!cylinderHead.intakeValves[index].isOpen && !cylinderHead.exhaustValves[index].isOpen)
+        else if (!intakeOpen && !exhaustOpen)
         {
+            // Compression or Power (Expansion) stroke (closed isentropic)
             controlVolume.ChangeVolumeIsentropic(newVolume);
         }
-
-        // Exhaust
-        if (cylinderHead.exhaustValves[index].isOpen && !cylinderHead.intakeValves[index].isOpen)
+        else if (exhaustOpen && !intakeOpen)
         {
+            // Exhaust stroke (open isobaric blowdown/expulsion)
             controlVolume.ChangeVolumeIsobaric(newVolume);
         }
-
-        // Special case: both valves open (scavenging)
-        if (cylinderHead.exhaustValves[index].isOpen && cylinderHead.exhaustValves[index].isOpen)
+        else
         {
+            // Valve overlap / scavenging (both valves open)
             controlVolume.ChangeVolumeIsobaric(newVolume);
         }
-        
     }
-    
+
     public void UpdateDynamics(double crankShaftThrow)
     {
-        // Calculate piston force and torque on crankshaft
-        piston.force = (controlVolume.pressure - 101325) * piston.area;
-        torque = piston.force * Math.Cos(connectingRod.gamma) * Math.Sin(Math.PI - connectingRod.beta) * crankShaftThrow;
+        // Exact static equilibrium: F_rod = F_piston / cos(gamma), T = F_rod * sin(pi - beta) * r
+        piston.force = (controlVolume.pressure - 101325.0) * piston.area;
+        double cosGamma = Math.Cos(connectingRod.gamma);
+        torque = piston.force * (Math.Sin(Math.PI - connectingRod.beta) / cosGamma) * crankShaftThrow;
     }
 }

@@ -1,7 +1,7 @@
 using System;
 
-public class CylinderHead{
-    
+public class CylinderHead
+{
     public Camshaft camshaft;
     public double combustionChamberVolume;
     public Valve[] intakeValves;
@@ -13,7 +13,7 @@ public class CylinderHead{
 
         intakeValves = new Valve[numberOfValves];
         exhaustValves = new Valve[numberOfValves];
-        
+
         for (int i = 0; i < numberOfValves; i++)
         {
             intakeValves[i] = new Valve(valve_properties);
@@ -23,17 +23,21 @@ public class CylinderHead{
 
     public void SetCombustionChamberVolume(double pistonVolume, double compressionRatio)
     {
-        combustionChamberVolume = pistonVolume / (compressionRatio - 1);
+        combustionChamberVolume = pistonVolume / (compressionRatio - 1.0);
     }
-    
+
     public void UpdateValveDynamics()
     {
-        for (int i = 0; i < intakeValves.Length; i++)
+        int cylinderCount = intakeValves.Length;
+        for (int i = 0; i < cylinderCount; i++)
         {
-            double intakeLobePosition = camshaft.GetLobePosition(camshaft.angle + i * (2 * Math.PI / intakeValves.Length));
+            // Phase offset for cylinder i on the camshaft (2*pi/N corresponds to 4*pi/N on the crankshaft)
+            double cylinderCamOffset = i * (2.0 * Math.PI / cylinderCount);
+
+            double intakeLobePosition = camshaft.GetLobePosition(cylinderCamOffset);
             intakeValves[i].Dynamics(intakeLobePosition);
 
-            double exhaustLobePosition = camshaft.GetLobePosition(camshaft.angle + Math.PI / 2 + i * (2 * Math.PI / exhaustValves.Length));
+            double exhaustLobePosition = camshaft.GetLobePosition(Math.PI / 2.0 + cylinderCamOffset);
             exhaustValves[i].Dynamics(exhaustLobePosition);
         }
     }

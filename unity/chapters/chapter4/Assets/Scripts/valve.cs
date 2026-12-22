@@ -2,24 +2,29 @@ using System;
 
 public class Valve
 {
-    // System Parameters
-    public double diameter;
-    public double mass;
-    public double damping;
-    public double springCoefficient;
-    const double preload = 0.01;
-    const double collisionEnergyLoss = 0.5;
-    // States
-    public double position;
-    public double velocity;
-    public double acceleration;
-    public double opening;
+    // System Parameters (SI units)
+    public double diameter;          // m
+    public double mass;              // kg
+    public double damping;           // N*s/m
+    public double springCoefficient; // N/m
+    public const double maxLift = 0.01;          // m (10 mm peak cam lift)
+    public const double preload = 0.0001;        // m (seat preload in SI)
+    private const double collisionEnergyLoss = 0.5;
+
+    // States (SI units)
+    public double position;          // m (including preload)
+    public double lift;              // m (displacement from closed seat)
+    public double velocity;          // m/s
+    public double acceleration;      // m/s^2
+    public double opening;           // m^2 (valve curtain flow area)
     public bool isOpen;
-    // Input
-    double input_last = preload;
+
+    // Input tracking
+    private double input_last = preload;
+
     // Solver
-    StateSpaceSolver stateSpaceSolver;
-    double dt;
+    private StateSpaceSolver stateSpaceSolver;
+    private double dt;
 
     public Valve(double diameter, double mass, double damping, double springCoefficient)
     {
@@ -40,17 +45,22 @@ public class Valve
     public void SetSolver(double dt)
     {
         this.dt = dt;
-        double[,] A = new double[,] { { 0, 1 }, { (-springCoefficient / mass), (-damping / mass) } };
-        double[,] B = new double[,] { { 0 }, { (1 / mass) } };
+        double[,] A = new double[,] { { 0, 1 }, { -springCoefficient / mass, -damping / mass } };
+        double[,] B = new double[,] { { 0 }, { 1.0 / mass } };
         double[,] C = new double[,] { { 1, 0 } };
         double[,] D = new double[,] { { 0 } };
         stateSpaceSolver = new StateSpaceSolver(A, B, C, D, dt);
         stateSpaceSolver.SetState(preload, 0);
+        position = preload;
+        lift = 0;
+        opening = 0;
+        isOpen = false;
+        input_last = preload;
     }
 
-    public void Dynamics(double input)
+    public void Dynamics(double normalizedCamLobe)
     {
-        input += preload;
+        double input = normalizedCamLobe * maxLift + preload;
         double input_dot = (input - input_last) / dt;
 
         stateSpaceSolver.UpdateStates(0);
@@ -58,20 +68,19 @@ public class Valve
         velocity = stateSpaceSolver.velocity;
         acceleration = stateSpaceSolver.acceleration;
 
-        if (input - position > 0.0001)
+        // Cam-follower contact / seat stop
+        if (input - position > 1e-6)
         {
             stateSpaceSolver.SetState(input, input_dot * collisionEnergyLoss);
-            //stateSpaceSolver.UpdateStates(0);
             position = stateSpaceSolver.position;
             velocity = stateSpaceSolver.velocity;
             acceleration = stateSpaceSolver.acceleration;
         }
 
-        opening = Math.PI * diameter * (position - 0.01);
-        if (opening < 0.0001) isOpen = false;
-        else isOpen = true;
-        
+        lift = Math.Max(0.0, position - preload);
+        opening = Math.PI * diameter * lift;
+        isOpen = opening > 1e-6;
+
         input_last = input;
     }
-    
 }

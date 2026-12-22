@@ -1,0 +1,7 @@
+/media
+/__pycache__
+*.mp4
+*.mov
+*.m4a
+*.wav
+speech.md
